@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>What Actually Happens When You Touch Your Phone Screen? (Full 3D Production)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100dvh;
+            background-color: #05070D;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #viewport-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            max-width: calc(100dvh * (9 / 16));
+            aspect-ratio: 9 / 16;
+            background: linear-gradient(180deg, #05070D 0%, #0E1626 100%);
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* UI Overlay & Controls */
+        #start-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 7, 13, 0.92);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 24px;
+            z-index: 50;
+            color: #F4F6FF;
+        }
+        #start-overlay h1 {
+            font-size: 1.35rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            letter-spacing: -0.02em;
+            color: #F4F6FF;
+        }
+        #start-overlay p {
+            font-size: 0.85rem;
+            color: #94A3B8;
+            margin-bottom: 24px;
+            line-height: 1.4;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #19E3FF 0%, #8B5CFF 100%);
+            color: #05070D;
+            border: none;
+            padding: 14px 28px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            border-radius: 999px;
+            cursor: pointer;
+            box-shadow: 0 0 25px rgba(25, 227, 255, 0.4);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-primary:active {
+            transform: scale(0.96);
+        }
+        /* Caption / Didactic Labels */
+        #caption-layer {
+            position: absolute;
+            top: 12%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            pointer-events: none;
+            z-index: 20;
+            padding: 0 20px;
+        }
+        #caption-text {
+            display: inline-block;
+            font-size: 1.15rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #F4F6FF;
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        #caption-text.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        /* Subtle HUD & Export Controls (Hidden during recording) */
+        #hud-controls {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 30;
+            opacity: 0.25;
+            transition: opacity 0.25s ease;
+        }
+        #hud-controls:hover, #hud-controls.active {
+            opacity: 1;
+        }
+        #timeline-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(244, 246, 255, 0.2);
+            border-radius: 2px;
+            cursor: pointer;
+            position: relative;
+        }
+        #timeline-progress {
+            height: 100%;
+            width: 0%;
+            background: #19E3FF;
+            border-radius: 2px;
+        }
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.72rem;
+            color: #CBD5E1;
+        }
+        .hud-btn {
+            background: rgba(14, 22, 38, 0.85);
+            border: 1px solid rgba(25, 227, 255, 0.4);
+            color: #19E3FF;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            cursor: pointer;
+        }
+        .hud-btn.recording {
+            border-color: #FF4D4D;
+            color: #FF4D4D;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="viewport-wrapper">
+        <div id="start-overlay">
+            <h1>What Actually Happens When You Touch Your Phone Screen?</h1>
+            <p>Full 19-Scene 3D Scientific Visualization (66.2s)<br>Audio Master-Clock Synced &bull; 9:16 Vertical</p>
+            <button id="start-btn" class="btn-primary">Play Animation</button>
+        </div>
+
+        <div id="caption-layer">
+            <span id="caption-text"></span>
+        </div>
+
+        <div id="hud-controls">
+            <div id="timeline-bar"><div id="timeline-progress"></div></div>
+            <div class="hud-row">
+                <span id="scene-indicator">SC01 &bull; 00.00s / 66.19s</span>
+                <div style="display:flex; gap:6px;">
+                    <button id="pause-btn" class="hud-btn">Pause</button>
+                    <button id="export-btn" class="hud-btn">Export Video</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Audio Voice-Over (Letakkan file voiceover.mp3 di folder yang sama pada repository GitHub Anda) -->
+    <audio id="vo-audio" preload="auto" crossorigin="anonymous">
+        <source src="voiceover.mp3" type="audio/mpeg">
+    </audio>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // =========================================================================
+        // 1. MASTER TIMELINE & CUE SHEET (66.192s EXACT)
+        // =========================================================================
+        const TOTAL_DURATION = 66.192;
+        const SCENES = [
+            { id: 'SC01', start: 0.000,  end: 4.941,  caption: '' },
+            { id: 'SC02', start: 4.941,  end: 7.094,  caption: 'Not pressure.' },
+            { id: 'SC03', start: 7.094,  end: 12.198, caption: 'Electrode Grid' },
+            { id: 'SC04', start: 12.198, end: 18.788, caption: 'Electric Field' },
+            { id: 'SC05', start: 18.788, end: 20.384, caption: '' },
+            { id: 'SC06', start: 20.384, end: 25.999, caption: 'Field Disturbed' },
+            { id: 'SC07', start: 25.999, end: 30.400, caption: 'Capacitance' },
+            { id: 'SC08', start: 30.400, end: 33.364, caption: 'Tiny Shift' },
+            { id: 'SC09', start: 33.364, end: 40.127, caption: 'Sub-Grid Precision' },
+            { id: 'SC10', start: 40.127, end: 42.811, caption: 'To Processor' },
+            { id: 'SC11', start: 42.811, end: 45.724, caption: 'OS Hit-Test' },
+            { id: 'SC12', start: 45.724, end: 48.510, caption: 'Tap Event' },
+            { id: 'SC13', start: 48.510, end: 51.464, caption: '' },
+            { id: 'SC14', start: 51.464, end: 53.392, caption: 'Fraction of a Second' },
+            { id: 'SC15', start: 53.392, end: 57.076, caption: 'Designs Vary' },
+            { id: 'SC16', start: 57.076, end: 58.387, caption: "Here's the twist." },
+            { id: 'SC17', start: 58.387, end: 60.492, caption: 'Cover Glass Gap' },
+            { id: 'SC18', start: 60.492, end: 62.892, caption: 'Invisible Field' },
+            { id: 'SC19', start: 62.892, end: 66.192, caption: 'No Signal' }
+        ];
+
+        // Palette Constants (Strict adherence to production rules)
+        const COLORS = {
+            CYAN: 0x19E3FF,
+            VIOLET: 0x8B5CFF,
+            AMBER: 0xFFB071,
+            GOLD: 0xD9A24A,
+            WHITE: 0xF4F6FF,
+            BG_TOP: 0x05070D,
+            BG_BOT: 0x0E1626,
+            PCB: 0x0B1A14,
+            ALU: 0x2A2F3A
+        };
+
+        // Math Helpers
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const smoothstep = (e0, e1, x) => {
+            const t = clamp((x - e0) / (e1 - e0), 0, 1);
+            return t * t * (3 - 2 * t);
+        };
+        const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+        const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        // =========================================================================
+        // 2. PROCEDURAL TEXTURES (NO EXTERNAL ASSET DEPENDENCIES)
+        // =========================================================================
+        function createSmudgeTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, 512, 512);
+            // Fingerprint ridges
+            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 18; i++) {
+                ctx.beginPath();
+                ctx.ellipse(256, 256, 20 + i * 8, 32 + i * 11, 0.2, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            return tex;
+        }
+
+        function createSkinNormalTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgb(128,128,255)';
+            ctx.fillRect(0, 0, 256, 256);
+            for (let y = 0; y < 256; y += 6) {
+                ctx.fillStyle = (y % 12 === 0) ? 'rgb(142,128,255)' : 'rgb(114,128,255)';
+                ctx.fillRect(0, y, 256, 3);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(4, 4);
+            return tex;
+        }
+
+        function createKnitTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#4A5568';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.strokeStyle = '#718096';
+            ctx.lineWidth = 3;
+            for (let y = 0; y < 256; y += 16) {
+                for (let x = 0; x < 256; x += 16) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x + 8, y + 12);
+                    ctx.lineTo(x + 16, y);
+                    ctx.stroke();
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(3, 3);
+            return tex;
+        }
+
+        function createHomeScreenTexture(appOpenProgress = 0) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 1024;
+            const ctx = canvas.getContext('2d');
+
+            // Wallpaper gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, 1024);
+            grad.addColorStop(0, '#0B132B');
+            grad.addColorStop(1, '#1C2541');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 1024);
+
+            // Status bar
+            ctx.fillStyle = '#F4F6FF';
+            ctx.font = 'bold 20px sans-serif';
+            ctx.fillText('9:41', 36, 44);
+            ctx.fillRect(420, 28, 44, 18);
+
+            // Widget
+            ctx.fillStyle = 'rgba(244, 246, 255, 0.1)';
+            ctx.beginPath();
+            ctx.roundRect(36, 90, 440, 180, 28);
+            ctx.fill();
+            ctx.fillStyle = '#19E3FF';
+            ctx.font = 'bold 48px sans-serif';
+            ctx.fillText('22°C', 64, 175);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '22px sans-serif';
+            ctx.fillText('Clear Sky • Touch Ready', 64, 220);
+
+            // App Icon Grid (4x4)
+            const iconColors = ['#19E3FF', '#8B5CFF', '#FFB071', '#D9A24A'];
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const x = 48 + c * 110;
+                    const y = 320 + r * 130;
+                    ctx.fillStyle = iconColors[(r + c) % 4];
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, 82, 82, 20);
+                    ctx.fill();
+
+                    // Highlight target icon at row 1, col 2 (x=268, y=450)
+                    if (r === 1 && c === 2) {
+                        ctx.strokeStyle = '#FFFFFF';
+                        ctx.lineWidth = 4;
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // App Opening Bloom Overlay (SC13)
+            if (appOpenProgress > 0) {
+                const cx = 268 + 41;
+                const cy = 450 + 41;
+                const w = lerp(82, 512, appOpenProgress);
+                const h = lerp(82, 1024, appOpenProgress);
+                const rx = lerp(cx - 41, 0, appOpenProgress);
+                const ry = lerp(cy - 41, 0, appOpenProgress);
+                ctx.fillStyle = '#F4F6FF';
+                ctx.beginPath();
+                ctx.roundRect(rx, ry, w, h, lerp(20, 0, appOpenProgress));
+                ctx.fill();
+
+                if (appOpenProgress > 0.5) {
+                    ctx.globalAlpha = (appOpenProgress - 0.5) * 2;
+                    ctx.fillStyle = '#0E1626';
+                    ctx.font = 'bold 34px sans-serif';
+                    ctx.fillText('Science Lab', 40, 110);
+                    ctx.fillStyle = '#8B5CFF';
+                    ctx.beginPath();
+                    ctx.roundRect(40, 150, 432, 240, 24);
+                    ctx.fill();
+                    ctx.fillStyle = '#19E3FF';
+                    ctx.beginPath();
+                    ctx.roundRect(40, 420, 432, 160, 24);
+                    ctx.fill();
+                    ctx.globalAlpha = 1;
+                }
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        // =========================================================================
+        // 3. THREE.JS CORE ENGINE & LIGHTING RIG
+        // =========================================================================
+        const wrapper = document.getElementById('viewport-wrapper');
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        renderer.setSize(wrapper.clientWidth, wrapper.clientHeight);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        wrapper.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(COLORS.BG_TOP);
+        scene.fog = new THREE.FogExp2(COLORS.BG_TOP, 0.035);
+
+        const camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.05, 100);
+        camera.position.set(0, 1.5, 4.5);
+
+        // Post-Processing (Bloom)
+        const composer = new EffectComposer(renderer);
+        const renderPass = new RenderPass(scene, camera);
+        composer.addPass(renderPass);
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(wrapper.clientWidth / 2, wrapper.clientHeight / 2),
+            0.45, // strength
+            0.6,  // radius
+            0.85  // threshold
+        );
+        composer.addPass(bloomPass);
+
+        // Standard 3-Point Rig (Section 5.1)
+        const keyLight = new THREE.DirectionalLight(0xBFD4FF, 1.2);
+        keyLight.position.set(-3, 5, 4);
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0x6A86C8, 0.35);
+        fillLight.position.set(4, 1, 2);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.DirectionalLight(COLORS.CYAN, 0.7);
+        rimLight.position.set(2, 3, -4);
+        scene.add(rimLight);
+
+        const ambientLight = new THREE.HemisphereLight(COLORS.BG_BOT, COLORS.BG_TOP, 0.45);
+        scene.add(ambientLight);
+
+        const signalPointLight = new THREE.PointLight(COLORS.CYAN, 0, 3.5);
+        scene.add(signalPointLight);
+
+        // Ambient Dust Particles (250 particles)
+        const dustCount = 250;
+        const dustGeo = new THREE.BufferGeometry();
+        const dustPos = new Float32Array(dustCount * 3);
+        for (let i = 0; i < dustCount * 3; i++) {
+            dustPos[i] = (Math.random() - 0.5) * 14;
+        }
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+        const dustMat = new THREE.PointsMaterial({
+            color: 0x94A3B8,
+            size: 0.025,
+            transparent: true,
+            opacity: 0.35,
+            blending: THREE.AdditiveBlending
+        });
+        const dustSystem = new THREE.Points(dustGeo, dustMat);
+        scene.add(dustSystem);
+
+        // =========================================================================
+        // 4. SCENE GROUPS & PROCEDURAL 3D ASSETS
+        // =========================================================================
+        const stageGroups = {
+            heroPhone: new THREE.Group(),     // SC01, SC13, SC14, SC15, SC19
+            microSensor: new THREE.Group(),   // SC02 - SC10, SC16 - SC18
+            osLayers: new THREE.Group()       // SC11, SC12
+        };
+        Object.values(stageGroups).forEach(g => scene.add(g));
+
+        // --- A. HERO PHONE & EXPLODED LAYERS (SC01, SC13, SC14, SC15, SC19) ---
+        const phoneW = 1.6, phoneH = 3.3;
+        const frameMat = new THREE.MeshStandardMaterial({ color: COLORS.ALU, roughness: 0.3, metalness: 0.85 });
+        const phoneFrame = new THREE.Mesh(new THREE.BoxGeometry(phoneW + 0.08, phoneH + 0.08, 0.12), frameMat);
+        stageGroups.heroPhone.add(phoneFrame);
+
+        const screenTexClosed = createHomeScreenTexture(0);
+        const screenTexOpen = createHomeScreenTexture(1);
+        const displayMat = new THREE.MeshBasicMaterial({ map: screenTexClosed });
+        const displayLayer = new THREE.Mesh(new THREE.PlaneGeometry(phoneW, phoneH), displayMat);
+        displayLayer.position.z = 0.065;
+        stageGroups.heroPhone.add(displayLayer);
+
+        // Exploded internal layers for SC14
+        const explodedLayers = [];
+        const layerSpecs = [
+            { color: COLORS.WHITE, opacity: 0.25, z: 0.08 }, // Cover glass
+            { color: COLORS.CYAN, opacity: 0.35, z: 0.07 },  // Touch sensor
+            { color: COLORS.VIOLET, opacity: 0.3, z: 0.06 }, // OLED
+            { color: COLORS.GOLD, opacity: 0.7, z: 0.02 },   // Flex & PCB
+            { color: 0x8A93A0, opacity: 0.9, z: -0.02 }      // Battery
+        ];
+        layerSpecs.forEach(spec => {
+            const m = new THREE.Mesh(
+                new THREE.BoxGeometry(phoneW * 0.96, phoneH * 0.96, 0.015),
+                new THREE.MeshStandardMaterial({
+                    color: spec.color,
+                    transparent: true,
+                    opacity: spec.opacity,
+                    roughness: 0.2,
+                    metalness: 0.4
+                })
+            );
+            m.visible = false;
+            stageGroups.heroPhone.add(m);
+            explodedLayers.push(m);
+        });
+
+        // Smudge decals (SC01)
+        const smudgeTex = createSmudgeTexture();
+        const smudgeMeshes = [];
+        for (let i = 0; i < 3; i++) {
+            const sm = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.35, 0.45),
+                new THREE.MeshBasicMaterial({
+                    map: smudgeTex,
+                    transparent: true,
+                    opacity: 0,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                })
+            );
+            sm.position.set((i - 1) * 0.12, -0.15 + i * 0.08, 0.072);
+            stageGroups.heroPhone.add(sm);
+            smudgeMeshes.push(sm);
+        }
+
+        // Variation Phones (SC15)
+        const variantPhones = [];
+        const variantColors = [COLORS.CYAN, COLORS.VIOLET, COLORS.WHITE];
+        for (let i = 0; i < 3; i++) {
+            const vp = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.08), frameMat);
+            const gridOverlay = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.0, 2.0),
+                new THREE.MeshBasicMaterial({ color: variantColors[i], wireframe: true, transparent: true, opacity: 0.5 })
+            );
+            gridOverlay.position.z = 0.045;
+            vp.add(body, gridOverlay);
+            vp.position.set((i - 1) * 1.45, (1 - i) * 0.35, 0);
+            vp.visible = false;
+            stageGroups.heroPhone.add(vp);
+            variantPhones.push(vp);
+        }
+
+        // --- B. MICRO SENSOR, GLASS, ELECTRODES, FIELD, PCB & SOC (SC02-SC10, SC16-SC18) ---
+        // Cover Glass Slab
+        const glassSlabMat = new THREE.MeshPhysicalMaterial({
+            color: 0xDDE9F5,
+            roughness: 0.05,
+            metalness: 0.05,
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide
+        });
+        const glassSlab = new THREE.Mesh(new THREE.BoxGeometry(6, 0.35, 6), glassSlabMat);
+        glassSlab.position.y = 0.175;
+        stageGroups.microSensor.add(glassSlab);
+
+        // Glass Edge Highlight (SC03 & SC17)
+        const glassEdges = new THREE.LineSegments(
+            new THREE.EdgesGeometry(new THREE.BoxGeometry(6, 0.35, 6)),
+            new THREE.LineBasicMaterial({ color: COLORS.CYAN, transparent: true, opacity: 0.45 })
+        );
+        glassEdges.position.copy(glassSlab.position);
+        stageGroups.microSensor.add(glassEdges);
+
+        // Electrode Grid (Rows & Columns)
+        const gridRows = [], gridCols = [];
+        const gridCount = 9;
+        const gridSpan = 3.6;
+        const step = gridSpan / (gridCount - 1);
+
+        for (let i = 0; i < gridCount; i++) {
+            const pos = -gridSpan / 2 + i * step;
+            // Row (X-axis)
+            const rMat = new THREE.MeshBasicMaterial({ color: COLORS.CYAN, transparent: true, opacity: 0.35 });
+            const rMesh = new THREE.Mesh(new THREE.BoxGeometry(gridSpan, 0.015, 0.03), rMat);
+            rMesh.position.set(0, 0.01, pos);
+            stageGroups.microSensor.add(rMesh);
+            gridRows.push(rMesh);
+
+            // Column (Z-axis)
+            const cMat = new THREE.MeshBasicMaterial({ color: COLORS.CYAN, transparent: true, opacity: 0.35 });
+            const cMesh = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.015, gridSpan), cMat);
+            cMesh.position.set(pos, -0.02, 0);
+            stageGroups.microSensor.add(cMesh);
+            gridCols.push(cMesh);
+        }
+
+        // Electric Field Curves (Dynamic bending toward fingertip)
+        const fieldCurves = [];
+        const fieldGroup = new THREE.Group();
+        stageGroups.microSensor.add(fieldGroup);
+        for (let x = -1.2; x <= 1.2; x += 0.4) {
+            for (let z = -1.2; z <= 1.2; z += 0.4) {
+                const segs = 16;
+                const geom = new THREE.BufferGeometry();
+                const positions = new Float32Array((segs + 1) * 3);
+                geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                const mat = new THREE.LineBasicMaterial({
+                    color: COLORS.CYAN,
+                    transparent: true,
+                    opacity: 0.55,
+                    blending: THREE.AdditiveBlending
+                });
+                const line = new THREE.Line(geom, mat);
+                fieldGroup.add(line);
+                fieldCurves.push({ line, baseX: x, baseZ: z, segs });
+            }
+        }
+
+        function updateElectricField(fingerPos, disturbanceStrength, opacity = 0.6) {
+            fieldCurves.forEach(fc => {
+                const posAttr = fc.line.geometry.attributes.position;
+                const dist = Math.hypot(fc.baseX - fingerPos.x, fc.baseZ - fingerPos.z);
+                const pull = Math.exp(-dist * 1.4) * disturbanceStrength;
+
+                for (let i = 0; i <= fc.segs; i++) {
+                    const t = i / fc.segs;
+                    const arch = Math.sin(t * Math.PI);
+                    const y = arch * (0.28 + pull * (fingerPos.y - 0.15));
+                    const x = lerp(fc.baseX, fingerPos.x, arch * pull * 0.75);
+                    const z = lerp(fc.baseZ, fingerPos.z, arch * pull * 0.75);
+                    posAttr.setXYZ(i, x, y, z);
+                }
+                posAttr.needsUpdate = true;
+                fc.line.material.opacity = opacity * (0.4 + pull * 0.6);
+            });
+        }
+
+        // Capacitance Charge Beads & Gauge Ring (SC07)
+        const chargeBeads = [];
+        const beadGeo = new THREE.SphereGeometry(0.025, 10, 10);
+        const beadMat = new THREE.MeshBasicMaterial({ color: COLORS.CYAN, transparent: true, opacity: 0.9 });
+        for (let i = 0; i < 12; i++) {
+            const b = new THREE.Mesh(beadGeo, beadMat.clone());
+            const angle = (i / 12) * Math.PI * 2;
+            b.userData = { angle, radius: 0.08 + (i % 2) * 0.04 };
+            b.visible = false;
+            stageGroups.microSensor.add(b);
+            chargeBeads.push(b);
+        }
+
+        const gaugeRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.18, 0.21, 32, 1, 0, Math.PI * 2),
+            new THREE.MeshBasicMaterial({ color: COLORS.CYAN, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+        );
+        gaugeRing.rotation.x = -Math.PI / 2;
+        gaugeRing.position.set(0, 0.03, 0);
+        stageGroups.microSensor.add(gaugeRing);
+
+        // 3D Violet Capacitance Map Bars & Centroid (SC09)
+        const capBars = [];
+        const barGeo = new THREE.BoxGeometry(0.12, 1, 0.12);
+        barGeo.translate(0, 0.5, 0);
+        for (let ix = 0; ix < 7; ix++) {
+            for (let iz = 0; iz < 7; iz++) {
+                const bx = (ix - 3) * 0.45;
+                const bz = (iz - 3) * 0.45;
+                const barMat = new THREE.MeshStandardMaterial({
+                    color: COLORS.VIOLET,
+                    emissive: COLORS.VIOLET,
+                    emissiveIntensity: 0.6,
+                    transparent: true,
+                    opacity: 0
+                });
+                const bar = new THREE.Mesh(barGeo, barMat);
+                bar.position.set(bx, 0.05, bz);
+                bar.scale.y = 0.01;
+                stageGroups.microSensor.add(bar);
+                capBars.push({ mesh: bar, bx, bz });
+            }
+        }
+
+        const centroidMarker = new THREE.Mesh(
+            new THREE.SphereGeometry(0.06, 16, 16),
+            new THREE.MeshBasicMaterial({ color: COLORS.WHITE, transparent: true, opacity: 0 })
+        );
+        stageGroups.microSensor.add(centroidMarker);
+
+        // Touch Controller Chip, Flex Cable, PCB & SoC (SC04, SC08, SC10)
+        const pcbGroup = new THREE.Group();
+        pcbGroup.position.set(-2.6, -0.05, 0);
+        stageGroups.microSensor.add(pcbGroup);
+
+        const flexCable = new THREE.Mesh(
+            new THREE.BoxGeometry(1.4, 0.02, 0.9),
+            new THREE.MeshStandardMaterial({ color: 0xC8832B, roughness: 0.4 })
+        );
+        flexCable.position.set(0.3, 0.02, 0);
+        pcbGroup.add(flexCable);
+
+        const touchChip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.08, 0.45),
+            new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.5 })
+        );
+        touchChip.position.set(-0.3, 0.06, 0);
+        pcbGroup.add(touchChip);
+
+        const pcbBoard = new THREE.Mesh(
+            new THREE.BoxGeometry(2.2, 0.06, 1.8),
+            new THREE.MeshStandardMaterial({ color: COLORS.PCB, roughness: 0.55 })
+        );
+        pcbBoard.position.set(-1.6, 0, 0);
+        pcbGroup.add(pcbBoard);
+
+        const socChip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.75, 0.1, 0.75),
+            new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.35, metalness: 0.8 })
+        );
+        socChip.position.set(-1.8, 0.08, 0);
+        pcbGroup.add(socChip);
+
+        // Data Packet Sprite (SC08, SC10)
+        const dataPacket = new THREE.Mesh(
+            new THREE.SphereGeometry(0.055, 12, 12),
+            new THREE.MeshBasicMaterial({ color: COLORS.VIOLET, transparent: true, opacity: 0 })
+        );
+        stageGroups.microSensor.add(dataPacket);
+
+        // Force Arrow & Shatter Shards (SC02)
+        const forceArrow = new THREE.Group();
+        const arrowShaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.03, 0.03, 0.45, 12),
+            new THREE.MeshBasicMaterial({ color: 0xFF6B4A, transparent: true, opacity: 0 })
+        );
+        arrowShaft.position.y = 0.25;
+        const arrowHead = new THREE.Mesh(
+            new THREE.ConeGeometry(0.09, 0.18, 12),
+            new THREE.MeshBasicMaterial({ color: 0xFF6B4A, transparent: true, opacity: 0 })
+        );
+        forceArrow.add(arrowShaft, arrowHead);
+        forceArrow.position.set(0, 0.55, 0);
+        stageGroups.microSensor.add(forceArrow);
+
+        const shards = [];
+        const shardGeo = new THREE.TetrahedronGeometry(0.035);
+        for (let i = 0; i < 40; i++) {
+            const s = new THREE.Mesh(
+                shardGeo,
+                new THREE.MeshBasicMaterial({ color: 0xFF6B4A, transparent: true, opacity: 0 })
+            );
+            s.userData = {
+                vx: (Math.random() - 0.5) * 1.8,
+                vy: (Math.random() - 0.2) * 1.5,
+                vz: (Math.random() - 0.5) * 1.8
+            };
+            stageGroups.microSensor.add(s);
+            shards.push(s);
+        }
+
+        // --- C. HUMAN FINGER & WOOL GLOVE (SHARED ACROSS SCENES) ---
+        const skinNormal = createSkinNormalTexture();
+        const fingerMat = new THREE.MeshPhysicalMaterial({
+            color: COLORS.AMBER,
+            roughness: 0.52,
+            normalMap: skinNormal,
+            normalScale: new THREE.Vector2(0.4, 0.4),
+            emissive: COLORS.CYAN,
+            emissiveIntensity: 0
+        });
+        const fingerGeo = new THREE.CapsuleGeometry(0.24, 1.3, 16, 24);
+        const fingerMesh = new THREE.Mesh(fingerGeo, fingerMat);
+        fingerMesh.rotation.z = -0.35;
+        scene.add(fingerMesh);
+
+        // Wool Glove (SC19)
+        const knitTex = createKnitTexture();
+        const gloveMat = new THREE.MeshStandardMaterial({
+            color: 0x64748B,
+            map: knitTex,
+            bumpMap: knitTex,
+            bumpScale: 0.03,
+            roughness: 0.95
+        });
+        const gloveMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 1.35, 16, 24), gloveMat);
+        gloveMesh.rotation.z = -0.35;
+        gloveMesh.visible = false;
+        scene.add(gloveMesh);
+
+        // --- D. OS HIT-TEST & GESTURE BRANCHES (SC11 & SC12) ---
+        const uiPlanes = [];
+        const layerNames = ['Status Bar', 'Dialog Overlay', 'App Grid', 'Wallpaper'];
+        for (let i = 0; i < 4; i++) {
+            const pMat = new THREE.MeshBasicMaterial({
+                color: i === 2 ? COLORS.VIOLET : 0xE2E8F0,
+                transparent: true,
+                opacity: 0.22,
+                side: THREE.DoubleSide
+            });
+            const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.6), pMat);
+            plane.rotation.x = -Math.PI / 2;
+            plane.position.y = (3 - i) * 0.55 - 0.8;
+            stageGroups.osLayers.add(plane);
+
+            const border = new THREE.LineSegments(
+                new THREE.EdgesGeometry(new THREE.PlaneGeometry(2.2, 3.6)),
+                new THREE.LineBasicMaterial({ color: COLORS.WHITE, transparent: true, opacity: 0.4 })
+            );
+            border.rotation.x = -Math.PI / 2;
+            border.position.copy(plane.position);
+            stageGroups.osLayers.add(border);
+            uiPlanes.push({ plane, border });
+        }
+
+        // Target Icon Tile on Layer 2
+        const targetIconTile = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.04, 0.42),
+            new THREE.MeshBasicMaterial({ color: COLORS.CYAN })
+        );
+        targetIconTile.position.set(0.25, uiPlanes[2].plane.position.y + 0.02, 0.15);
+        stageGroups.osLayers.add(targetIconTile);
+
+        // Hit-test Ray Beam (SC11)
+        const hitRay = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 2.4, 12),
+            new THREE.MeshBasicMaterial({ color: COLORS.VIOLET, transparent: true, opacity: 0.85 })
+        );
+        hitRay.position.set(0.25, 0.4, 0.15);
+        stageGroups.osLayers.add(hitRay);
+
+        // Gesture Decision Branches (SC12: Tap, Swipe, Hold)
+        const branchGroup = new THREE.Group();
+        branchGroup.position.set(0.25, uiPlanes[2].plane.position.y + 0.35, 0.15);
+        stageGroups.osLayers.add(branchGroup);
+
+        const branchMeshes = [];
+        const branchAngles = [0, -0.55, 0.55]; // Center = Tap (wins)
+        branchAngles.forEach((ang, idx) => {
+            const bm = new THREE.Mesh(
+                new THREE.BoxGeometry(0.04, 0.55, 0.04),
+                new THREE.MeshBasicMaterial({
+                    color: idx === 0 ? COLORS.CYAN : 0x64748B,
+                    transparent: true,
+                    opacity: 0
+                })
+            );
+            bm.rotation.z = ang;
+            bm.position.x = Math.sin(ang) * -0.2;
+            branchGroup.add(bm);
+            branchMeshes.push(bm);
+        });
+
+        // =========================================================================
+        // 5. DETERMINISTIC TIMELINE EVALUATOR (SC01 -> SC19)
+        // =========================================================================
+        const captionEl = document.getElementById('caption-text');
+        const sceneIndEl = document.getElementById('scene-indicator');
+        const progressEl = document.getElementById('timeline-progress');
+        let lastCaption = '';
+
+        function setCaption(text) {
+            if (text === lastCaption) return;
+            lastCaption = text;
+            if (!text) {
+                captionEl.classList.remove('visible');
+            } else {
+                captionEl.textContent = text;
+                captionEl.classList.add('visible');
+            }
+        }
+
+        function evaluateTimeline(t) {
+            // Find active scene
+            let activeScene = SCENES[SCENES.length - 1];
+            for (let i = 0; i < SCENES.length; i++) {
+                if (t >= SCENES[i].start && t < SCENES[i].end) {
+                    activeScene = SCENES[i];
+                    break;
+                }
+            }
+            const dur = activeScene.end - activeScene.start;
+            const localT = t - activeScene.start;
+            const p = clamp(localT / dur, 0, 1);
+
+            setCaption(activeScene.caption);
+            sceneIndEl.textContent = `${activeScene.id} • ${t.toFixed(2)}s / ${TOTAL_DURATION.toFixed(2)}s`;
+            progressEl.style.width = `${(t / TOTAL_DURATION) * 100}%`;
+
+            // Reset default visibilities
+            stageGroups.heroPhone.visible = false;
+            stageGroups.microSensor.visible = false;
+            stageGroups.osLayers.visible = false;
+            fingerMesh.visible = false;
+            gloveMesh.visible = false;
+            fingerMat.emissiveIntensity = 0;
+            signalPointLight.intensity = 0;
+            explodedLayers.forEach(l => l.visible = false);
+            variantPhones.forEach(v => v.visible = false);
+            phoneFrame.visible = true;
+            displayLayer.visible = true;
+            displayLayer.material.map = screenTexClosed;
+            glassSlabMat.opacity = 0.28;
+            forceArrow.children.forEach(c => c.material.opacity = 0);
+            shards.forEach(s => s.material.opacity = 0);
+            gaugeRing.material.opacity = 0;
+            chargeBeads.forEach(b => b.visible = false);
+            capBars.forEach(cb => cb.mesh.material.opacity = 0);
+            centroidMarker.material.opacity = 0;
+            dataPacket.material.opacity = 0;
+            branchMeshes.forEach(bm => bm.material.opacity = 0);
+
+            // Subtle ambient dust rotation
+            dustSystem.rotation.y = t * 0.025;
+            dustSystem.position.y = Math.sin(t * 0.3) * 0.15;
+
+            // ---------------------------------------------------------------------
+            // SCENE-BY-SCENE CHOREOGRAPHY
+            // ---------------------------------------------------------------------
+            switch (activeScene.id) {
+                case 'SC01': { // 0.000 - 4.941: Hook, 3 taps building smudges, hover & contact
+                    stageGroups.heroPhone.visible = true;
+                    fingerMesh.visible = true;
+                    stageGroups.heroPhone.rotation.set(-0.35, 0.15, -0.12);
+                    stageGroups.heroPhone.position.set(0, -0.35, 0);
+
+                    // 3 quick taps between 0.25s and 2.43s, then hover & final touch at 4.468s
+                    let tapZ = 0.95;
+                    if (t < 2.6) {
+                        const tapPhase = (t - 0.25) / 0.72;
+                        if (tapPhase >= 0 && tapPhase < 3) {
+                            const frac = tapPhase % 1;
+                            const press = Math.sin(frac * Math.PI);
+                            tapZ = lerp(1.15, 0.78, press);
+                            const idx = Math.floor(tapPhase);
+                            if (frac > 0.45 && smudgeMeshes[idx]) {
+                                smudgeMeshes[idx].material.opacity = 0.45;
+                            }
+                        }
+                    } else if (t < 4.468) {
+                        // Hover 3mm above glass
+                        const hProg = smoothstep(2.6, 4.468, t);
+                        tapZ = lerp(1.15, 0.88, hProg);
+                    } else {
+                        // Contact at 4.468
+                        tapZ = 0.78;
+                    }
+
+                    fingerMesh.position.set(0.32, 0.32, tapZ);
+                    fingerMesh.rotation.set(0.45, -0.2, -0.55);
+                    camera.fov = 26;
+                    camera.position.set(lerp(0.4, 0.15, p), lerp(0.6, 0.2, p), lerp(4.2, 3.1, easeOutCubic(p)));
+                    camera.lookAt(0, -0.15, 0);
+                    break;
+                }
+
+                case 'SC02': { // 4.941 - 7.094: Not pressure. Force arrow shatters, cyan hint
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.rotation.set(0, 0, -0.15);
+                    fingerMesh.position.set(-0.22, 1.05, 0);
+
+                    updateElectricField(new THREE.Vector3(0, 0.35, 0), 0.1, smoothstep(6.09, 7.09, t) * 0.4);
+
+                    if (t < 6.090) {
+                        const aProg = smoothstep(4.941, 5.602, t);
+                        forceArrow.children.forEach(c => c.material.opacity = aProg * 0.9);
+                        forceArrow.scale.setScalar(0.6 + aProg * 0.5);
+                        forceArrow.position.y = 0.65 - aProg * 0.12;
+                    } else {
+                        // Shatter at 6.090s
+                        const sTime = t - 6.090;
+                        shards.forEach(s => {
+                            s.material.opacity = clamp(1 - sTime * 1.1, 0, 1);
+                            s.position.set(
+                                s.userData.vx * sTime,
+                                0.55 + s.userData.vy * sTime - 1.5 * sTime * sTime,
+                                s.userData.vz * sTime
+                            );
+                        });
+                    }
+                    camera.fov = 22;
+                    camera.position.set(0, 0.42, lerp(2.8, 2.35, p));
+                    camera.lookAt(0, 0.38, 0);
+                    break;
+                }
+
+                case 'SC03': { // 7.094 - 12.198: Dive through glass, rows then columns light up
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.position.set(-0.22, 1.08, 0);
+                    fingerMesh.rotation.set(0, 0, -0.15);
+
+                    const rowSweep = smoothstep(10.0, 11.1, t);
+                    const colSweep = smoothstep(11.1, 11.9, t);
+
+                    gridRows.forEach((r, idx) => {
+                        const active = smoothstep(idx / gridCount, (idx + 1) / gridCount, rowSweep);
+                        r.material.opacity = 0.15 + active * 0.75;
+                    });
+                    gridCols.forEach((c, idx) => {
+                        const active = smoothstep(idx / gridCount, (idx + 1) / gridCount, colSweep);
+                        c.material.opacity = 0.15 + active * 0.75;
+                    });
+
+                    camera.fov = lerp(45, 54, p);
+                    camera.position.set(0, lerp(1.6, 0.55, easeInOutCubic(p)), lerp(1.4, 2.2, p));
+                    camera.lookAt(0, 0.05, 0);
+                    break;
+                }
+
+                case 'SC04': { // 12.198 - 18.788: Controller chip scans rows, tiny electric field forms
+                    stageGroups.microSensor.visible = true;
+                    const scanCycle = ((t - 12.198) * 2.2) % gridCount;
+                    gridRows.forEach((r, idx) => {
+                        const dist = Math.abs(idx - scanCycle);
+                        r.material.opacity = dist < 1.2 ? 0.95 : 0.25;
+                    });
+                    gridCols.forEach(c => c.material.opacity = 0.3);
+
+                    const fieldAppear = smoothstep(16.690, 18.307, t);
+                    updateElectricField(new THREE.Vector3(0, 2, 0), 0, fieldAppear * 0.65);
+
+                    signalPointLight.color.setHex(COLORS.CYAN);
+                    signalPointLight.intensity = 1.5;
+                    signalPointLight.position.set(-2.9, 0.25, 0);
+
+                    camera.fov = 50;
+                    camera.position.set(lerp(-2.5, 0.4, easeInOutCubic(p)), lerp(0.7, 1.35, p), lerp(1.9, 2.8, p));
+                    camera.lookAt(lerp(-1.5, 0, p), 0.1, 0);
+                    break;
+                }
+
+                case 'SC05': { // 18.788 - 20.384: Finger arrives from above, pauses 1cm over glass
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.rotation.set(0, 0, -0.2);
+                    const yPos = lerp(2.1, 1.25, easeOutCubic(p));
+                    fingerMesh.position.set(-0.28, yPos, 0);
+
+                    updateElectricField(new THREE.Vector3(0, yPos - 0.72, 0), 0.15, 0.65);
+
+                    camera.fov = 42;
+                    camera.position.set(0, 0.48, lerp(2.9, 2.75, p));
+                    camera.lookAt(0, 0.42, 0);
+                    break;
+                }
+
+                case 'SC06': { // 20.384 - 25.999: Conductive finger glows cyan, bends electric field
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.rotation.set(0, 0, -0.2);
+
+                    const glow = smoothstep(20.384, 22.039, t);
+                    fingerMat.emissiveIntensity = glow * 0.45;
+
+                    const approach = smoothstep(22.337, 25.525, t);
+                    const yPos = lerp(1.25, 1.07, approach);
+                    fingerMesh.position.set(-0.28, yPos, 0);
+
+                    const bend = smoothstep(23.2, 25.525, t);
+                    updateElectricField(new THREE.Vector3(0, yPos - 0.72, 0), bend * 0.95, 0.8);
+
+                    camera.fov = 38;
+                    camera.position.set(lerp(0.6, 0.15, p), lerp(0.55, 0.45, p), lerp(2.5, 1.95, p));
+                    camera.lookAt(0, 0.35, 0);
+                    break;
+                }
+
+                case 'SC07': { // 25.999 - 30.400: Macro node, charge beads drop, capacitance gauge drops
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.position.set(-0.28, 1.07, 0);
+                    fingerMesh.rotation.set(0, 0, -0.2);
+                    fingerMat.emissiveIntensity = 0.35;
+
+                    updateElectricField(new THREE.Vector3(0, 0.35, 0), 0.95, 0.75);
+
+                    const dropProg = smoothstep(27.869, 29.921, t);
+                    gaugeRing.material.opacity = 0.85;
+                    gaugeRing.scale.setScalar(lerp(1.0, 0.72, dropProg));
+
+                    chargeBeads.forEach((b, idx) => {
+                        b.visible = true;
+                        const lifted = idx >= 8 ? dropProg : 0;
+                        const ang = b.userData.angle + t * 1.5;
+                        b.position.set(
+                            Math.cos(ang) * b.userData.radius,
+                            0.04 + lifted * 0.25,
+                            Math.sin(ang) * b.userData.radius
+                        );
+                        b.material.opacity = 1 - lifted * 0.7;
+                    });
+
+                    camera.fov = 22;
+                    camera.position.set(0.25, lerp(0.65, 0.48, p), lerp(1.4, 1.15, p));
+                    camera.lookAt(0, 0.12, 0);
+                    break;
+                }
+
+                case 'SC08': { // 30.400 - 33.364: Tiny change, chip notices, signal zips along column
+                    stageGroups.microSensor.visible = true;
+                    updateElectricField(new THREE.Vector3(0, 0.35, 0), 0.95, 0.5);
+
+                    const zipProg = smoothstep(31.847, 32.879, t);
+                    if (zipProg > 0) {
+                        dataPacket.material.opacity = 1;
+                        dataPacket.material.color.setHex(COLORS.CYAN);
+                        dataPacket.position.set(lerp(0, -2.9, zipProg), 0.08, 0);
+                        signalPointLight.intensity = 2.0;
+                        signalPointLight.position.copy(dataPacket.position);
+                    }
+
+                    camera.fov = lerp(24, 48, zipProg);
+                    camera.position.set(lerp(0.2, -2.2, zipProg), lerp(0.5, 0.85, zipProg), lerp(1.2, 2.0, zipProg));
+                    camera.lookAt(lerp(0, -2.6, zipProg), 0.1, 0);
+                    break;
+                }
+
+                case 'SC09': { // 33.364 - 40.127: 3D Violet Capacitance Map & Sub-grid Centroid
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.position.set(-0.22, 1.15, 0.08);
+                    fingerMesh.rotation.set(0, 0, -0.2);
+
+                    const growProg = smoothstep(33.364, 35.835, t);
+                    capBars.forEach(cb => {
+                        const d = Math.hypot(cb.bx - 0.12, cb.bz - 0.12);
+                        const targetH = Math.max(0.02, Math.exp(-d * d * 2.2) * 0.85);
+                        cb.mesh.material.opacity = 0.82;
+                        cb.mesh.scale.y = lerp(0.01, targetH, growProg);
+                    });
+
+                    const centProg = smoothstep(36.072, 39.616, t);
+                    centroidMarker.material.opacity = centProg;
+                    centroidMarker.position.set(0.12, 0.92, 0.12);
+                    centroidMarker.scale.setScalar(1 + Math.sin(t * 10) * 0.15);
+
+                    camera.fov = 46;
+                    const orbitAng = Math.sin(p * Math.PI) * 0.18;
+                    camera.position.set(Math.sin(orbitAng) * 2.4, lerp(1.1, 2.3, p), lerp(2.4, 1.35, p));
+                    camera.lookAt(0.1, 0.35, 0.1);
+                    break;
+                }
+
+                case 'SC10': { // 40.127 - 42.811: Coordinate packet travels flex cable & PCB to SoC
+                    stageGroups.microSensor.visible = true;
+                    const travel = smoothstep(40.127, 42.328, t);
+                    dataPacket.material.opacity = 1;
+                    dataPacket.material.color.setHex(COLORS.VIOLET);
+                    dataPacket.position.set(lerp(0.12, -4.4, travel), lerp(0.92, 0.15, smoothstep(0, 0.25, travel)), 0);
+
+                    signalPointLight.color.setHex(COLORS.VIOLET);
+                    signalPointLight.intensity = 2.5;
+                    signalPointLight.position.copy(dataPacket.position);
+
+                    if (travel > 0.9) {
+                        socChip.material.emissive.setHex(COLORS.VIOLET);
+                        socChip.material.emissiveIntensity = 0.8;
+                    } else {
+                        socChip.material.emissiveIntensity = 0;
+                    }
+
+                    camera.fov = 58;
+                    camera.position.set(lerp(-0.5, -4.4, travel), 0.55, 1.45);
+                    camera.lookAt(dataPacket.position.x, 0.1, 0);
+                    break;
+                }
+
+                case 'SC11': { // 42.811 - 45.724: OS Checks UI stack with violet hit-test ray
+                    stageGroups.osLayers.visible = true;
+                    const rayProgress = smoothstep(42.811, 45.405, t);
+                    hitRay.scale.y = Math.max(0.05, rayProgress);
+                    hitRay.position.y = lerp(1.3, 0.1, rayProgress);
+
+                    uiPlanes.forEach((up, idx) => {
+                        const hitT = (idx + 1) / 4;
+                        const flash = Math.abs(rayProgress - hitT) < 0.12;
+                        up.border.material.color.setHex(flash ? COLORS.CYAN : COLORS.WHITE);
+                        up.border.material.opacity = flash ? 1.0 : 0.35;
+                    });
+
+                    targetIconTile.material.color.setHex(t >= 45.405 ? COLORS.WHITE : COLORS.CYAN);
+
+                    camera.fov = 48;
+                    camera.position.set(1.8, lerp(1.6, 0.85, p), 2.5);
+                    camera.lookAt(0, 0, 0);
+                    break;
+                }
+
+                case 'SC12': { // 45.724 - 48.510: Gesture branches (Tap wins) & event jumps to app icon
+                    stageGroups.osLayers.visible = true;
+                    const decideProg = smoothstep(45.724, 47.040, t);
+                    branchMeshes.forEach((bm, idx) => {
+                        if (idx === 0) {
+                            bm.material.opacity = 1.0;
+                            bm.scale.y = 1 + decideProg * 0.35;
+                        } else {
+                            bm.material.opacity = lerp(0.75, 0.08, decideProg);
+                        }
+                    });
+
+                    const jumpProg = smoothstep(47.285, 48.033, t);
+                    targetIconTile.scale.setScalar(1 + Math.sin(jumpProg * Math.PI) * 0.45);
+                    targetIconTile.material.color.setHex(jumpProg > 0.5 ? COLORS.VIOLET : COLORS.CYAN);
+
+                    camera.fov = 40;
+                    camera.position.set(lerp(1.4, 0.65, jumpProg), lerp(0.85, 0.55, jumpProg), lerp(2.1, 1.45, jumpProg));
+                    camera.lookAt(0.25, -0.2, 0.15);
+                    break;
+                }
+
+                case 'SC13': { // 48.510 - 51.464: Display redraws & app opens, camera pulls back
+                    stageGroups.heroPhone.visible = true;
+                    fingerMesh.visible = true;
+                    stageGroups.heroPhone.rotation.set(-0.15, 0, 0);
+                    stageGroups.heroPhone.position.set(0, 0, 0);
+
+                    const openProg = smoothstep(49.5, 50.871, t);
+                    displayLayer.material.map = openProg > 0.15 ? screenTexOpen : screenTexClosed;
+                    bloomPass.strength = openProg > 0.1 && openProg < 0.7 ? 0.95 : 0.45;
+
+                    // Finger lifts off screen
+                    fingerMesh.position.set(0.35, 0.35, lerp(0.78, 1.65, easeOutCubic(p)));
+                    fingerMesh.rotation.set(0.4, -0.2, -0.5);
+
+                    camera.fov = lerp(24, 44, easeOutCubic(p));
+                    camera.position.set(0, lerp(0.15, 0.25, p), lerp(1.5, 4.9, easeOutCubic(p)));
+                    camera.lookAt(0, 0, 0);
+                    break;
+                }
+
+                case 'SC14': { // 51.464 - 53.392: Exploded view & single pulse through all layers
+                    stageGroups.heroPhone.visible = true;
+                    phoneFrame.visible = false;
+                    displayLayer.visible = false;
+                    stageGroups.heroPhone.rotation.set(0.25, -0.95, 0);
+                    stageGroups.heroPhone.position.set(0, 0, 0);
+
+                    const expAmt = Math.sin(p * Math.PI);
+                    explodedLayers.forEach((layer, idx) => {
+                        layer.visible = true;
+                        layer.position.z = (2 - idx) * 0.32 * expAmt;
+                        const pulseHit = Math.abs(p - idx / 5) < 0.18;
+                        layer.material.emissive.setHex(pulseHit ? COLORS.CYAN : 0x000000);
+                        layer.material.emissiveIntensity = pulseHit ? 0.9 : 0;
+                    });
+
+                    camera.fov = 44;
+                    camera.position.set(0, 0.2, 4.4);
+                    camera.lookAt(0, 0, 0);
+                    break;
+                }
+
+                case 'SC15': { // 53.392 - 57.076: Designs vary between phones, same 4-step idea
+                    stageGroups.heroPhone.visible = true;
+                    phoneFrame.visible = false;
+                    displayLayer.visible = false;
+                    stageGroups.heroPhone.rotation.set(0, 0, 0);
+
+                    const pulseSync = ((t - 55.353) * 1.4) % 1;
+                    variantPhones.forEach((vp, idx) => {
+                        vp.visible = true;
+                        vp.rotation.y = Math.sin(t * 1.2 + idx) * 0.15;
+                        vp.children[1].material.opacity = pulseSync > 0 ? 0.3 + pulseSync * 0.6 : 0.45;
+                    });
+
+                    camera.fov = 48;
+                    camera.position.set(lerp(-1.4, 0, smoothstep(53.392, 55.353, t)), 0, lerp(3.4, 4.8, p));
+                    camera.lookAt(0, 0, 0);
+                    break;
+                }
+
+                case 'SC16': { // 57.076 - 58.387: Dramatic dim (8% light), single cyan beat at contact
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.position.set(-0.28, 1.07, 0);
+                    fingerMesh.rotation.set(0, 0, -0.2);
+
+                    keyLight.intensity = 0.12;
+                    fillLight.intensity = 0.04;
+                    glassSlabMat.opacity = 0.12;
+
+                    const beat = smoothstep(57.904, 58.387, t);
+                    updateElectricField(new THREE.Vector3(0, 0.35, 0), 0.95, 0.25 + beat * 0.75);
+
+                    camera.fov = 26;
+                    camera.position.set(0, 0.42, lerp(2.3, 1.95, easeInOutCubic(p)));
+                    camera.lookAt(0, 0.35, 0);
+                    break;
+                }
+
+                case 'SC17': { // 58.387 - 60.492: Finger never touches sensor (cover glass gap highlighted)
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+                    fingerMesh.position.set(-0.28, 1.07, 0);
+                    fingerMesh.rotation.set(0, 0, -0.2);
+
+                    keyLight.intensity = 1.1;
+                    fillLight.intensity = 0.35;
+                    glassSlabMat.opacity = 0.48;
+
+                    const sensorFlash = t >= 59.5 ? 0.95 : 0.45;
+                    gridRows.forEach(r => r.material.opacity = sensorFlash);
+                    gridCols.forEach(c => c.material.opacity = sensorFlash);
+                    updateElectricField(new THREE.Vector3(0, 0.35, 0), 0.85, 0.35);
+
+                    camera.fov = 22;
+                    camera.position.set(lerp(0, 0.08, p), 0.24, 1.75);
+                    camera.lookAt(0, 0.2, 0);
+                    break;
+                }
+
+                case 'SC18': { // 60.492 - 62.892: Glass fades to ghost, invisible field dome recovers as finger lifts
+                    stageGroups.microSensor.visible = true;
+                    fingerMesh.visible = true;
+
+                    const fadeGlass = smoothstep(60.492, 61.1, t);
+                    glassSlabMat.opacity = lerp(0.45, 0.05, fadeGlass);
+
+                    const lift = smoothstep(60.9, 62.416, t);
+                    const yPos = lerp(1.07, 1.95, lift);
+                    fingerMesh.position.set(-0.28, yPos, 0);
+                    fingerMesh.rotation.set(0, 0, -0.2);
+
+                    updateElectricField(new THREE.Vector3(0, yPos - 0.72, 0), 1 - lift, 0.85);
+
+                    camera.fov = 34;
+                    camera.position.set(0, lerp(0.24, 0.55, p), lerp(1.75, 2.25, p));
+                    camera.lookAt(0, 0.28, 0);
+                    break;
+                }
+
+                case 'SC19': { // 62.892 - 66.192: Thick wool glove blocks field disturbance, phone feels nothing
+                    if (t < 64.5) {
+                        stageGroups.microSensor.visible = true;
+                        gloveMesh.visible = true;
+                        const contactP = smoothstep(62.892, 64.0, t);
+                        const gy = lerp(1.9, 1.15, easeOutCubic(contactP));
+                        gloveMesh.position.set(-0.28, gy, 0);
+                        gloveMesh.rotation.set(0, 0, -0.2);
+
+                        // Virtually zero disturbance!
+                        updateElectricField(new THREE.Vector3(0, 0.35, 0), 0.04, 0.55);
+
+                        camera.fov = 34;
+                        camera.position.set(0, 0.45, 2.25);
+                        camera.lookAt(0, 0.3, 0);
+                    } else {
+                        // Pull-back to calm hero phone screen (unchanged)
+                        stageGroups.heroPhone.visible = true;
+                        gloveMesh.visible = true;
+                        stageGroups.heroPhone.rotation.set(-0.2, 0, 0);
+                        stageGroups.heroPhone.position.set(0, 0, 0);
+
+                        gloveMesh.position.set(0.38, 0.38, 0.86);
+                        gloveMesh.rotation.set(0.4, -0.2, -0.5);
+
+                        const pb = smoothstep(64.5, 65.855, t);
+                        camera.fov = 44;
+                        camera.position.set(0, 0.2, lerp(2.6, 5.0, easeOutCubic(pb)));
+                        camera.lookAt(0, 0, 0);
+                    }
+                    break;
+                }
+            }
+        }
+
+        // =========================================================================
+        // 6. AUDIO MASTER-CLOCK SYNC, CONTROLS & MP4/WEBM CLIENT-SIDE CAPTURE
+        // =========================================================================
+        const audioEl = document.getElementById('vo-audio');
+        const startOverlay = document.getElementById('start-overlay');
+        const startBtn = document.getElementById('start-btn');
+        const pauseBtn = document.getElementById('pause-btn');
+        const exportBtn = document.getElementById('export-btn');
+        const timelineBar = document.getElementById('timeline-bar');
+        const hudControls = document.getElementById('hud-controls');
+
+        let isPlaying = false;
+        let isRecording = false;
+        let fallbackClock = 0;
+        let lastFrameTime = performance.now();
+
+        startBtn.addEventListener('click', () => {
+            startOverlay.style.display = 'none';
+            audioEl.currentTime = 0;
+            audioEl.play().then(() => {
+                isPlaying = true;
+            }).catch(() => {
+                // Fallback if voiceover.mp3 is not yet placed in folder
+                isPlaying = true;
+                fallbackClock = 0;
+            });
+        });
+
+        pauseBtn.addEventListener('click', () => {
+            if (isPlaying) {
+                isPlaying = false;
+                audioEl.pause();
+                pauseBtn.textContent = 'Play';
+            } else {
+                isPlaying = true;
+                audioEl.play().catch(() => {});
+                pauseBtn.textContent = 'Pause';
+            }
+        });
+
+        timelineBar.addEventListener('click', (e) => {
+            const rect = timelineBar.getBoundingClientRect();
+            const ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+            const targetTime = ratio * TOTAL_DURATION;
+            fallbackClock = targetTime;
+            if (!isNaN(audioEl.duration)) {
+                audioEl.currentTime = targetTime;
+            }
+            evaluateTimeline(targetTime);
+        });
+
+        // Client-Side Video Export (Captures Canvas + Audio into downloadable video)
+        exportBtn.addEventListener('click', async () => {
+            if (isRecording) return;
+            isRecording = true;
+            exportBtn.textContent = 'Recording...';
+            exportBtn.classList.add('recording');
+            hudControls.style.opacity = '0';
+
+            const canvasStream = renderer.domElement.captureStream(30);
+            let combinedStream = canvasStream;
+
+            try {
+                const audioCtx = new AudioContext();
+                const source = audioCtx.createMediaElementSource(audioEl);
+                const dest = audioCtx.createMediaStreamDestination();
+                source.connect(dest);
+                source.connect(audioCtx.destination);
+                combinedStream = new MediaStream([
+                    ...canvasStream.getVideoTracks(),
+                    ...dest.stream.getAudioTracks()
+                ]);
+            } catch (err) {
+                console.warn('Audio stream capture fallback to video-only:', err);
+            }
+
+            const mimeType = MediaRecorder.isTypeSupported('video/mp4; codecs=avc1')
+                ? 'video/mp4; codecs=avc1'
+                : 'video/webm; codecs=vp9';
+            const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+
+            const recorder = new MediaRecorder(combinedStream, {
+                mimeType,
+                videoBitsPerSecond: 8000000
+            });
+            const chunks = [];
+            recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+            recorder.onstop = () => {
+                const blob = new Blob(chunks, { type: mimeType });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `What_Actually_Happens_Touch_Screen.${ext}`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                isRecording = false;
+                exportBtn.textContent = 'Export Video';
+                exportBtn.classList.remove('recording');
+                hudControls.style.opacity = '';
+            };
+
+            // Restart from 0.000s for exact recording
+            fallbackClock = 0;
+            audioEl.currentTime = 0;
+            isPlaying = true;
+            recorder.start();
+            audioEl.play().catch(() => {});
+
+            const checkEnd = setInterval(() => {
+                const cur = (!audioEl.paused && !isNaN(audioEl.duration)) ? audioEl.currentTime : fallbackClock;
+                if (cur >= TOTAL_DURATION || audioEl.ended) {
+                    clearInterval(checkEnd);
+                    setTimeout(() => recorder.stop(), 400);
+                }
+            }, 100);
+        });
+
+        window.addEventListener('resize', () => {
+            renderer.setSize(wrapper.clientWidth, wrapper.clientHeight);
+            composer.setSize(wrapper.clientWidth, wrapper.clientHeight);
+            camera.aspect = 9 / 16;
+            camera.updateProjectionMatrix();
+        });
+
+        // Main Render Loop
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = (now - lastFrameTime) * 0.001;
+            lastFrameTime = now;
+
+            let currentT = fallbackClock;
+            if (isPlaying) {
+                if (!audioEl.paused && !isNaN(audioEl.duration) && audioEl.duration > 0) {
+                    // Smooth drift correction against audio.currentTime (Section 9.9)
+                    const diff = audioEl.currentTime - fallbackClock;
+                    if (Math.abs(diff) > 0.15) {
+                        fallbackClock = audioEl.currentTime;
+                    } else if (Math.abs(diff) > 0.04) {
+                        fallbackClock += diff * 0.1 + dt;
+                    } else {
+                        fallbackClock += dt;
+                    }
+                    currentT = clamp(fallbackClock, 0, TOTAL_DURATION);
+                } else {
+                    fallbackClock = clamp(fallbackClock + dt, 0, TOTAL_DURATION);
+                    currentT = fallbackClock;
+                }
+            }
+
+            evaluateTimeline(currentT);
+            camera.updateProjectionMatrix();
+            composer.render();
+        }
+
+        evaluateTimeline(0);
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
